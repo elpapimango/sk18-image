@@ -1,0 +1,4 @@
+# Buildroot 2026.11 has no hash for linux 7.3.9 yet; this one is the SHA-256 of
+# https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz as published in sha256sums.asc
+# on kernel.org (checked 2026-12-30).
+sha256  0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae  linux-7.3.9.tar.xz

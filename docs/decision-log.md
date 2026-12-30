@@ -375,3 +375,20 @@ Each entry: observed, inferred, changed, why, reproduce, test, roll back.
 - **Fix:** `git update-index --chmod=+x` for the init scripts, `sk18-wlan-up` and the scripts under `tools/`; a CI check that the overlay's init scripts and the build scripts are `100755` in git; a release-build check on the modes inside the finished image (`0755` for the init scripts and the three programs). Release 0.1.1 (client version bumped, firmware reports `open-0.1.1`). The 0.1.0 release page is marked as broken.
 - **Lesson recorded:** a release image must be booted on the board before it is called done; the checks of 0.1.0 (size, SPL header, partition table, version stamp) said nothing about userspace. The card was flashed from the release with the flasher's guards and verified byte for byte, which was correct; the image itself was wrong.
 
+
+## D-047 — No login in release images; development consoles behind a build flag (2026-12-30)
+
+- **Problem found (user):** the image had a root login with an empty password on the USB gadget's serial port (`ttyGS0`, the `ACM` function) and on the UART3 header (`ttyS3`). Anyone who plugged the SK-18 into a computer could get a root shell. Release 0.1.1 has this too.
+- **Decision (user):** GitHub releases have no console. Anyone who needs one builds their own image with the flag.
+- **Built:** `tools/build/build.sh --dev-console --dev-root-hash-file FILE` sets `SK18_DEV_CONSOLE=1`. `post-build.sh` then keeps the `ttyGS0` getty and sets root's password to the crypt hash in FILE (a file outside git, e.g. under `work/`). Without the flag, the image removes both getty lines and locks root (`root:!:`). Every image says `SK18_CONSOLE=release` or `dev` in `/etc/sk18-release`. Dev images build into `~/sk18-build-dev` by default, and `build.sh` refuses to reuse an output directory for the other mode, because Buildroot re-runs the post-build script only when the rootfs is rebuilt.
+- **Guard:** the release job fails if the image has a getty on `ttyGS0`, `ttyGS1` or `ttyS3`, if root's password field is not `!`, or if `/etc/sk18-release` is not `SK18_CONSOLE=release`.
+- **Not yet observed:** a Buildroot build with the new post-build edits. Whether Buildroot writes `/etc/shadow` and `/etc/inittab` before or after the post-build script is unverified; the release guard is what will show it. The current card (0.1.1) still has the open console and must not be used for anything exposed.
+- **Consequence:** the UART probe tooling (`work/probe-uart1.py`, `work/check-t113.py`) needs a dev image.
+
+## D-048 — Buildroot 2026.11 and kernel 7.3.9 (2026-12-30)
+
+- **Decision (user):** update to the latest versions, with the kernel updated in the next build.
+- **Chosen:** Buildroot 2026.11 (commit `fdd5941e9753447802dc5fdcd67da3fc31f86659`, tag `2026.11`), in `tools/build/BUILDROOT_COMMIT`. Linux 7.3.9 (newest 7.3.x stable, sha256 checked against kernel.org), in the defconfig. 7.4 is newer but only days old; moving to it is a later decision.
+- **Checked before pinning:** all five kernel patches in `patches/linux/` apply cleanly to 7.3.9 (dry run). Every symbol in `linux.fragment` exists in the 7.3.9 Kconfig, except `CONFIG_PWM_SUN20I_D1`, which patch 0003 defines.
+- **Not yet observed:** a build with these pins. Buildroot 2026.11 changed some defaults, so the defconfig may need edits. The first build with the new pins is the test.
+- **Note:** the dev build started before this change still uses Buildroot 60a3423e and Linux 7.3.1. The local `~/buildroot` checkout must be moved to the new pin (`tools/build/fetch-buildroot.sh`) before the next build.

@@ -28,16 +28,38 @@ sed -e "s/%LINUXIMAGE%/$(linux_image)/g" \
 
 sed "s/%PARTUUID%/${PARTUUID}/g" "${BOARD}/genimage.cfg" > "${BINARIES_DIR}/genimage.cfg"
 
+# Console mode: "release" (the default, and what GitHub releases are built with) or "dev" (build.sh --dev-console).
+SK18_CONSOLE=release
+if [ "${SK18_DEV_CONSOLE:-0}" = 1 ]; then SK18_CONSOLE=dev; fi
+
 # Which image this is (also what `cat /etc/sk18-release` shows on the board). build.sh sets the variables.
 cat > "${TARGET_DIR}/etc/sk18-release" <<RELEASE
 SK18_IMAGE_VERSION=${SK18_IMAGE_VERSION:-dev}
 SK18_IMAGE_COMMIT=${SK18_IMAGE_COMMIT:-unknown}
+SK18_CONSOLE=${SK18_CONSOLE}
 RELEASE
 
-# A second login on the USB gadget's serial port (ttyGS0) next to the UART console. The deck protocol is on the
-# gadget's HID function (/dev/hidg0), not on a serial port. An older build may have left a getty on ttyGS1 in the
-# target tree: it must go.
+# Consoles. A release image has no login on the USB gadget's serial port (ttyGS0) or on the UART3 header, and root
+# has no password that works (locked). An older build may have left a getty on ttyGS1: it must go in every image.
+# Only a dev build (tools/build/build.sh --dev-console --dev-root-hash-file FILE) keeps the consoles, with a root
+# password hash read from FILE, which is kept outside git.
 sed -i '/^ttyGS1::/d' "${TARGET_DIR}/etc/inittab"
-if ! grep -q '^ttyGS0::' "${TARGET_DIR}/etc/inittab"; then
-	echo 'ttyGS0::respawn:/sbin/getty -L ttyGS0 115200 vt100 # USB gadget console' >> "${TARGET_DIR}/etc/inittab"
+sed -i '/^ttyGS0::/d' "${TARGET_DIR}/etc/inittab"
+if [ "${SK18_CONSOLE}" = dev ]; then
+	hashfile="${SK18_DEV_ROOT_HASH_FILE:-}"
+	if [ -z "${hashfile}" ] || [ ! -f "${hashfile}" ]; then
+		echo "post-build: dev console needs SK18_DEV_ROOT_HASH_FILE pointing at a crypt hash file" >&2
+		exit 1
+	fi
+	hash=$(head -n 1 "${hashfile}")
+	case "${hash}" in
+		'$'*) ;;
+		*) echo "post-build: the dev root hash must be a crypt hash starting with \$" >&2; exit 1 ;;
+	esac
+	sed -i "s|^root:[^:]*:|root:${hash}:|" "${TARGET_DIR}/etc/shadow"
+	echo 'ttyGS0::respawn:/sbin/getty -L ttyGS0 115200 vt100 # USB gadget console (dev build)' >> "${TARGET_DIR}/etc/inittab"
+	echo "post-build: DEV console image, root has a password from ${hashfile}" >&2
+else
+	sed -i '/^ttyS3::/d' "${TARGET_DIR}/etc/inittab"
+	sed -i 's|^root:[^:]*:|root:!:|' "${TARGET_DIR}/etc/shadow"
 fi

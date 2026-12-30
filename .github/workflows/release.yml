@@ -75,6 +75,13 @@ jobs:
             echo "$f $mode"
             case "$mode" in 0755) ;; *) echo "$f must be 0755 in the image" >&2; exit 1 ;; esac
           done
+          # A release image has no login: no getty on the USB gadget or the UART3 header, root locked, and the image says so
+          rootfs="$HOME/sk18-build/images/rootfs.ext4"
+          inittab=$(debugfs -R 'cat /etc/inittab' "$rootfs" 2>/dev/null)
+          if echo "$inittab" | grep -qE '^(ttyGS0|ttyGS1|ttyS3)::'; then echo "release image has a login getty" >&2; exit 1; fi
+          shadow_root=$(debugfs -R 'cat /etc/shadow' "$rootfs" 2>/dev/null | grep '^root:' | cut -d: -f2)
+          [ "$shadow_root" = "!" ] || { echo "root is not locked in the release image (password field: '$shadow_root')" >&2; exit 1; }
+          debugfs -R 'cat /etc/sk18-release' "$rootfs" 2>/dev/null | grep -qx 'SK18_CONSOLE=release' || { echo "release image is not marked SK18_CONSOLE=release" >&2; exit 1; }
 
       - name: Pack for balenaEtcher
         run: tools/build/release.sh "${{ steps.version.outputs.version }}" --out dist --image "$HOME/sk18-build/images/sdcard.img"

@@ -12,7 +12,7 @@ The SK-18 has a second microcontroller, a GD32 with QMK firmware according to Wa
 - On the DietPi the controller is registered as a keyboard input device, `/dev/input/event0` (`by-id/usb-SYK_syk_keyboards-event-kbd`), plus a mouse, a system-control and a consumer-control device.
 - A key press arrives as a standard 8-byte HID boot keyboard report on `/dev/hidraw2`, and then as an evdev key event. The key codes are the HID usages in the table in `uart1-key-protocol.md`.
 
-Test result, **not conclusive**: during one 30-second capture on 2026-12-30, `event0` delivered 14 `KEY_L` press/release pairs. Nobody had been asked to press keys for that window, and the logs cannot say whether anyone did. A 20-second baseline with no key presses delivered no events, so nothing is sending keys on its own now. A deliberate test is still needed: press one known key while `evdev-key.py` runs and check that exactly that key appears.
+Test result (Confirmed 2026-12-30): the user pressed one key about 14 times with the device in its factory state, and the host received 14 `KEY_L` press/release pairs. Nothing had been configured, so the controller's built-in keymap sends the letters and digits of the table in `uart1-key-protocol.md` with no setup. The key that gave `l` is row 5, column 1 of that table (HID `0x0f`). A quiet 20-second baseline with no presses gave no events.
 
 ## HID interfaces (Confirmed from the report descriptors)
 

@@ -14,6 +14,18 @@ The SK-18 has a second microcontroller, a GD32 with QMK firmware according to Wa
 
 Test result (Confirmed 2026-12-30): the user pressed one key about 14 times with the device in its factory state, and the host received 14 `KEY_L` press/release pairs. Nothing had been configured, so the controller's built-in keymap sends the letters and digits of the table in `uart1-key-protocol.md` with no setup. The key that gave `l` is row 5, column 1 of that table (HID `0x0f`). A quiet 20-second baseline with no presses gave no events.
 
+## Key layout as seen on the device (Confirmed on Windows, 2026-12-30)
+
+Pressed in order, top left to bottom right, on the device held as the screen shows it (3 rows by 6 columns). Each key sends the character shown; the Windows keyboard received all 18.
+
+| row | left to right |
+|---|---|
+| 1 | k h d a 3 0 |
+| 2 | l i e b 4 1 |
+| 3 | m j f c 5 2 |
+
+Top left is `k`, bottom right is `2`. These are the 18 characters of the factory keymap (the table in `uart1-key-protocol.md`), but in this view each row is the reverse of the firmware's own numbering, which runs the other way across the panel. The layout is what the user saw, not a read of the firmware's keymap.
+
 ## HID interfaces (Confirmed from the report descriptors)
 
 | node | interface | what it is |

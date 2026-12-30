@@ -1,0 +1,53 @@
+# The GD32 key controller as a keyboard
+
+Status labels: **Confirmed** (seen on hardware), **Inferred**, **Unknown**. Times are Central unless marked UTC.
+
+## What it is
+
+The SK-18 has a second microcontroller, a GD32 with QMK firmware according to Waveshare, that reads the 18 keys. It is a USB keyboard as far as the host is concerned, and it also reports the same key presses to the T113 over UART1 (see `uart1-key-protocol.md`).
+
+## Path to the host (Confirmed 2026-12-30)
+
+- Inside the SK-18 a USB hub (`05e3:0610`) has two downstream devices: the T113 (`1d6b:0104`, our open firmware) and the controller (`4250:426f`, "SYK syk_keyboards"), on port 2 of that hub.
+- On the DietPi the controller is registered as a keyboard input device, `/dev/input/event0` (`by-id/usb-SYK_syk_keyboards-event-kbd`), plus a mouse, a system-control and a consumer-control device.
+- A key press arrives as a standard 8-byte HID boot keyboard report on `/dev/hidraw2`, and then as an evdev key event. The key codes are the HID usages in the table in `uart1-key-protocol.md`.
+
+Test result: on 2026-12-30 I pressed the same key 14 times while `event0` was read. The host got 14 `KEY_L` press/release pairs, with no drops.
+
+## HID interfaces (Confirmed from the report descriptors)
+
+| node | interface | what it is |
+|---|---|---|
+| `hidraw2` | 0 | standard boot keyboard, 8-byte input report, 5 LED output bits |
+| `hidraw3` | 1 | vendor, usage page `FF60` usage `61`, 32-byte in and out: the usual QMK Raw HID (VIA) interface |
+| `hidraw4` | 2 | mouse, system control and consumer keys |
+| `hidraw5` | 3 | vendor, usage page `FF31` usage `74`: the usual QMK console |
+
+The `FF60`/`61` interface is what VIA-style tools use to read and change the keymap without reflashing. **Inferred** that this firmware runs VIA; not tested.
+
+## What we know about commands from the host
+
+- **LED output report:** sent as a 2-byte HID output report (report ID 0, then `0x07` all LEDs on, then `0x00`) with the `HIDIOCSOUTPUT` ioctl. The kernel accepted it. The SK-18 shows no visible LEDs that we could see, so the effect is **Unknown**. A one-byte `write()` is refused by the kernel as too short.
+- **Vendor interfaces:** no traffic seen from the host to `hidraw3` or `hidraw5` yet.
+- **T113 to controller over UART1:** **Unknown**. The stock app on the T113 contains a command set that includes keyboard macro writes (`dynamic_keymap_macro_set_buffer`) and a command envelope with `CMD`/`CMD_ACK` packet types, so the stock design expects commands. A probe with 62 query frames (type bytes `0x01`–`0x3F`, skipping key state `0x16`, in the controller's own frame layout) got **no reply** from the controller. The command framing is probably the stock packet layer, which is not recovered yet.
+
+## Incident: the controller re-enumerated as a bootloader (2026-12-30)
+
+- At 19:31:25 UTC (13:31 Central), during the UART1 probe, the controller left the hub: `4250:426f` disconnected, and `1eaf:0003` "Maple 003 / LeafLabs" (a LeafLabs bootloader ID, **Inferred**) appeared on the same port.
+- The cause is **Unknown**. The probe is the only action in that window that reached the controller, so it is a suspect, but nothing here proves it.
+- It recovered after the card was swapped and the SK-18 replugged (22:01 UTC, 16:01 Central). The controller then enumerated again as `4250:426f`, and keys worked on the device.
+- Until the cause is known: do not repeat the UART1 probe on a controller we care about.
+
+## How to check the keystroke path on a host
+
+1. Plug the SK-18 into the host.
+2. Find the keyboard: `grep -A4 -i syk /proc/bus/input/devices`, or `ls -l /dev/input/by-id/ | grep -i syk`.
+3. Read its events (read only, needs root): `sudo python3 -I tools/gd32/evdev-key.py 30`, then press keys on the device.
+4. Or read the raw HID reports: `sudo python3 -I tools/gd32/sniff-hid.py 30` (reads `hidraw2` to `hidraw5`, never writes).
+
+Expected: a `press` and a `release` for each key, in the order pressed.
+
+## Next steps
+
+- Find the keymap for each key and change it with the Raw HID interface (`hidraw3`), if the firmware answers the VIA protocol. Read-only first: the VIA "get protocol version" query.
+- Only after that: decide whether the T113 needs to send commands to the controller at all. Standalone key mapping, Home Assistant and OpenDeck need only the key events the T113 already reads over UART1.

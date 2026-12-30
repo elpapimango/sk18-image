@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A reproducible, mainline-based Buildroot SD image (U-Boot 2026.10, Linux 7.3.1) for the Waveshare SK-18 "ScreenKey" (Allwinner T113-S3, 720x1280 panel used turned 90° as a 3-row x 6-column key grid), plus the on-device Rust client. The device works as a macro deck with the user's `controldeck-rs` (`C:\Users\mholmert\Workspace\control-deck-rs`, running on the DietPi at 192.168.0.190) and with OpenDeck.
+A reproducible, mainline-based Buildroot SD image (U-Boot 2026.10, Linux 7.3.1) for the Waveshare SK-18 "ScreenKey" (Allwinner T113-S3, 720x1280 panel used turned 90° as a 3-row x 6-column key grid), plus the on-device Rust client. The device works as a macro deck with the user's `controldeck-rs` (`C:\Users\mholmert\Workspace\control-deck-rs`, running on the DietPi at 192.168.0.236) and with OpenDeck.
 
 Four repositories live next to each other in `C:\Users\mholmert\Workspace\`: **sk18-image** (this one: everything that goes onto the SD card image), **control-deck-rs** (the gateway, the deck drivers and the web UI), **opendeck-control-deck** (OpenDeck plugin that talks to the gateway) and **opendeck-sk18** (OpenDeck plugin that talks to an SK-18 directly, stock or open firmware). The plugins use `control-deck-rs` crates by path. Why and how: `docs/decision-log.md` (D-001 onwards, newest last; read the latest entries first), `docs/hardware-status.md`.
 

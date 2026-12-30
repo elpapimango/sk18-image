@@ -12,7 +12,7 @@ The SK-18 has a second microcontroller, a GD32 with QMK firmware according to Wa
 - On the DietPi the controller is registered as a keyboard input device, `/dev/input/event0` (`by-id/usb-SYK_syk_keyboards-event-kbd`), plus a mouse, a system-control and a consumer-control device.
 - A key press arrives as a standard 8-byte HID boot keyboard report on `/dev/hidraw2`, and then as an evdev key event. The key codes are the HID usages in the table in `uart1-key-protocol.md`.
 
-Test result: on 2026-12-30 I pressed the same key 14 times while `event0` was read. The host got 14 `KEY_L` press/release pairs, with no drops.
+Test result, **not conclusive**: during one 30-second capture on 2026-12-30, `event0` delivered 14 `KEY_L` press/release pairs. Nobody had been asked to press keys for that window, and the logs cannot say whether anyone did. A 20-second baseline with no key presses delivered no events, so nothing is sending keys on its own now. A deliberate test is still needed: press one known key while `evdev-key.py` runs and check that exactly that key appears.
 
 ## HID interfaces (Confirmed from the report descriptors)
 
@@ -44,6 +44,8 @@ The `FF60`/`61` interface is what VIA-style tools use to read and change the key
 2. Find the keyboard: `grep -A4 -i syk /proc/bus/input/devices`, or `ls -l /dev/input/by-id/ | grep -i syk`.
 3. Read its events (read only, needs root): `sudo python3 -I tools/gd32/evdev-key.py 30`, then press keys on the device.
 4. Or read the raw HID reports: `sudo python3 -I tools/gd32/sniff-hid.py 30` (reads `hidraw2` to `hidraw5`, never writes).
+
+The `hidraw` numbers change when the device is replugged (on 2026-12-30 `hidraw5` was gone after a power cycle). Check `/sys/class/hidraw/*/device` before relying on a number.
 
 Expected: a `press` and a `release` for each key, in the order pressed.
 

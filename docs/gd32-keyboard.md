@@ -26,6 +26,14 @@ Pressed in order, top left to bottom right, on the device held as the screen sho
 
 Top left is `k`, bottom right is `2`. These are the 18 characters of the factory keymap (the table in `uart1-key-protocol.md`), but in this view each row is the reverse of the firmware's own numbering, which runs the other way across the panel. The layout is what the user saw, not a read of the firmware's keymap.
 
+## Keymap over Raw HID (Confirmed 2026-12-30)
+
+- The `hidraw`/Raw HID interface answers VIA protocol version **12** (query `0x01`). Windows prepends a report-ID byte, so the reply is `00 01 00 0C`.
+- A fresh read of the keymap (`0x04`) returned zeros until a dynamic keymap reset (`0x06`) was sent. After the reset, reads return the factory keymap in the table below.
+- Matrix position to physical key: the firmware's row 0, column 0 is the **top-right** key as the device is held on the screen. A single test write (`0x05`, layer 0, row 0, column 0 = `0x2D`) made that key send `-` in Notepad. The reset then restored it.
+- So, as the device is held: user (row, column) = firmware (row = 5 - column, column = row). Top left is firmware row 5, column 0 (`k`); bottom right is firmware row 0, column 2 (`2`).
+- Scripts (read-only except where stated): `work/via-version.ps1`, `work/via-read-keymap.ps1`. Write test and reset: `work/via-test-write.ps1`, `work/via-reset.ps1`.
+
 ## HID interfaces (Confirmed from the report descriptors)
 
 | node | interface | what it is |

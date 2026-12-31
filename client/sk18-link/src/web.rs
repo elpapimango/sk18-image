@@ -84,13 +84,22 @@ pub fn read_request(stream: &mut impl Read) -> Result<Request, String> {
     let mut lines = head.split("\r\n");
     let mut start = lines.next().unwrap_or_default().split_whitespace();
     let method = start.next().ok_or("no method")?.to_ascii_uppercase();
-    let path = start.next().ok_or("no path")?.split('?').next().unwrap_or("/").to_owned();
+    let path = start
+        .next()
+        .ok_or("no path")?
+        .split('?')
+        .next()
+        .unwrap_or("/")
+        .to_owned();
 
     let mut length = 0usize;
     for line in lines {
         if let Some((name, value)) = line.split_once(':') {
             if name.trim().eq_ignore_ascii_case("content-length") {
-                length = value.trim().parse().map_err(|_| "bad Content-Length".to_owned())?;
+                length = value
+                    .trim()
+                    .parse()
+                    .map_err(|_| "bad Content-Length".to_owned())?;
             }
         }
     }
@@ -284,13 +293,20 @@ mod tests {
         };
         let r = route(&app, &req);
         assert_eq!(r.status, 202);
-        assert_eq!(app.joined.lock().unwrap()[0], ("Home".into(), "correct horse".into()));
+        assert_eq!(
+            app.joined.lock().unwrap()[0],
+            ("Home".into(), "correct horse".into())
+        );
     }
 
     #[test]
     fn bad_input_is_refused_with_a_reason() {
         let app = Fake::default();
-        for body in ["not json", r#"{"ssid":"","password":"x"}"#, r#"{"ssid":"Home","password":""}"#] {
+        for body in [
+            "not json",
+            r#"{"ssid":"","password":"x"}"#,
+            r#"{"ssid":"Home","password":""}"#,
+        ] {
             let req = Request {
                 method: "POST".into(),
                 path: "/api/wifi".into(),

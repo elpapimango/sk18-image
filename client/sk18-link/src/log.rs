@@ -32,12 +32,21 @@ impl EventLog {
         if lines.len() == KEEP {
             lines.pop_front();
         }
-        lines.push_back(format!("+{}s {}", self.started.elapsed().as_secs(), text.as_ref()));
+        lines.push_back(format!(
+            "+{}s {}",
+            self.started.elapsed().as_secs(),
+            text.as_ref()
+        ));
     }
 
     /// The events, oldest first.
     pub fn snapshot(&self) -> Vec<String> {
-        self.lines.lock().expect("event log lock").iter().cloned().collect()
+        self.lines
+            .lock()
+            .expect("event log lock")
+            .iter()
+            .cloned()
+            .collect()
     }
 }
 

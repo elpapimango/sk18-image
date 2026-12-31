@@ -28,9 +28,9 @@ mod run {
     use sk18_link::ha::{Notifier, SharedHa};
     use sk18_link::hid::HidPort;
     use sk18_link::hw::LinuxHardware;
+    use sk18_link::log::EventLog;
     use sk18_link::protocol::{Frame, FrameDecoder};
     use sk18_link::serial::{data_waiting, open_raw, wait_readable};
-    use sk18_link::log::EventLog;
     use sk18_link::settings::{LinuxSystem, SystemSettings, HA_CONF, WPA_CONF};
     use sk18_link::supervisor;
     use sk18_link::web::{self, WebApp};

@@ -330,7 +330,13 @@ impl<S: System> SystemSettings<S> {
 
     /// Stores the network: the key derived from the passphrase, or the stored key when the passphrase is empty and
     /// the network is the stored one. Starts and restarts nothing (the caller decides how the link is brought up).
-    pub fn store_wifi(&self, ssid: &str, passphrase: &str, country: &str, hidden: bool) -> Result<(), String> {
+    pub fn store_wifi(
+        &self,
+        ssid: &str,
+        passphrase: &str,
+        country: &str,
+        hidden: bool,
+    ) -> Result<(), String> {
         if ssid.is_empty() || ssid.len() > 32 {
             return Err("the network name must be 1 to 32 bytes".into());
         }

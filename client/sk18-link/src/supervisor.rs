@@ -211,7 +211,9 @@ impl<S: System + Clone> Worker<S> {
             self.wifi.events.push(format!("error: {error}"));
         }
         if up {
-            self.wifi.events.push(format!("setup network {SETUP_SSID} at {SETUP_ADDRESS}"));
+            self.wifi
+                .events
+                .push(format!("setup network {SETUP_SSID} at {SETUP_ADDRESS}"));
         }
         self.wifi.update(|s| {
             s.mode = Mode::Setup;
@@ -359,14 +361,20 @@ mod tests {
             self.calls.lock().unwrap().clone()
         }
         fn with_status(self, lines: &[&str]) -> Self {
-            self.status.lock().unwrap().extend(lines.iter().map(|s| s.to_string()));
+            self.status
+                .lock()
+                .unwrap()
+                .extend(lines.iter().map(|s| s.to_string()));
             self
         }
     }
 
     impl System for Fake {
         fn run(&self, program: &str, args: &[&str], _stdin: Option<&str>) -> Result<String, String> {
-            let call = std::iter::once(program).chain(args.iter().copied()).collect::<Vec<_>>().join(" ");
+            let call = std::iter::once(program)
+                .chain(args.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
             self.calls.lock().unwrap().push(call);
             match (program, args) {
                 ("wpa_passphrase", _) => Ok(format!("network={{\n\tpsk={}\n}}\n", "ab".repeat(32))),
@@ -503,16 +511,30 @@ mod tests {
         assert_eq!(s.mode, Mode::Setup);
         assert!(s.last_error.unwrap().starts_with("could not join Home"));
         let calls = fake.calls();
-        let sta = calls.iter().position(|c| c == &format!("{WIFI_MODE} sta")).unwrap();
-        let ap = calls.iter().rposition(|c| c == &format!("{WIFI_MODE} ap")).unwrap();
+        let sta = calls
+            .iter()
+            .position(|c| c == &format!("{WIFI_MODE} sta"))
+            .unwrap();
+        let ap = calls
+            .iter()
+            .rposition(|c| c == &format!("{WIFI_MODE} ap"))
+            .unwrap();
         assert!(sta < ap, "the station is tried first, then the access point");
     }
 
     #[test]
     fn a_failed_join_says_which_part_failed() {
         for (no_wpa_cli, status, why) in [
-            (true, "", "the state of the link cannot be read (wpa_cli: not found)"),
-            (false, "wpa_state=COMPLETED\n", "connected, but the network gave no address"),
+            (
+                true,
+                "",
+                "the state of the link cannot be read (wpa_cli: not found)",
+            ),
+            (
+                false,
+                "wpa_state=COMPLETED\n",
+                "connected, but the network gave no address",
+            ),
             (false, "wpa_state=SCANNING\n", "check the password and the signal"),
         ] {
             let dir = scratch("why");
@@ -526,7 +548,10 @@ mod tests {
             let (w, wifi) = worker(&fake, &dir, NOW);
             w.boot();
             let error = wifi.state.lock().unwrap().last_error.clone().unwrap();
-            assert_eq!(error, format!("could not join Home: {why}; the setup network is back"));
+            assert_eq!(
+                error,
+                format!("could not join Home: {why}; the setup network is back")
+            );
         }
     }
 
@@ -541,9 +566,18 @@ mod tests {
         let (w, wifi) = worker(&fake, &dir, NOW);
         w.join("Cafe", "correct horse");
         let stored = std::fs::read_to_string(dir.join("wpa_supplicant.conf")).unwrap();
-        assert!(stored.contains(&format!("ssid={}", "Cafe".bytes().map(|b| format!("{b:02x}")).collect::<String>())));
-        assert!(!stored.contains("correct horse"), "the passphrase itself is never stored");
-        assert!(stored.contains("country=US"), "no country stored yet: the default is used");
+        assert!(stored.contains(&format!(
+            "ssid={}",
+            "Cafe".bytes().map(|b| format!("{b:02x}")).collect::<String>()
+        )));
+        assert!(
+            !stored.contains("correct horse"),
+            "the passphrase itself is never stored"
+        );
+        assert!(
+            stored.contains("country=US"),
+            "no country stored yet: the default is used"
+        );
         let s = wifi.state.lock().unwrap().clone();
         assert_eq!(s.mode, Mode::Home);
         assert_eq!(s.ip.as_deref(), Some("10.0.0.7"));
@@ -561,7 +595,10 @@ mod tests {
         w.join("Cafe", "correct horse");
         let s = wifi.state.lock().unwrap().clone();
         assert_eq!(s.mode, Mode::Setup);
-        assert!(s.last_error.unwrap().contains("could not start the Wi-Fi adapter"));
+        assert!(s
+            .last_error
+            .unwrap()
+            .contains("could not start the Wi-Fi adapter"));
     }
 
     #[test]

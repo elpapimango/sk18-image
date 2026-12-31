@@ -74,3 +74,12 @@ Expected: a `press` and a `release` for each key, in the order pressed.
 
 - Find the keymap for each key and change it with the Raw HID interface (`hidraw3`), if the firmware answers the VIA protocol. Read-only first: the VIA "get protocol version" query.
 - Only after that: decide whether the T113 needs to send commands to the controller at all. Standalone key mapping, Home Assistant and OpenDeck need only the key events the T113 already reads over UART1.
+
+## Firmware backup over USB (Confirmed 2026-12-31)
+
+- **Entering the bootloader:** hold the top-right key (firmware row 0, column 0) while plugging in the SK-18 (QMK bootmagic). VIA's bootloader jump (`0x0B`) is not supported: it answers `FF`. Bootmagic may reset the stored key settings.
+- **Bootloader:** `1eaf:0003`, "STM32duino bootloader v1.0", bcdDevice 2.01. It offers reading and writing: alt 2 is the flash from `0x8002000`, alt 1 from `0x8005000`, 1024 bytes per block. Alt 0 (RAM) is refused.
+- **Read:** `work/gd32-dfu-read.py` (read requests only) read `0x8002000` to `0x8020000`, 122880 bytes, twice with the same result; alt 1 matches the same range of alt 2. sha256 `d8fa4471509bc4d89401ee3d18f998c82dd68c7ffa10b7228290a276a708abe5`. The files are in `work/gd32-backup/` and on the DietPi in `~/gd32-backup/`, not in git.
+- **Content:** a Cortex-M vector table (stack `0x20000400`, reset `0x8002239`), the USB descriptor of `4250:426f` and the strings `SYK` / `syk_keyboards`. The firmware uses the first 38.7 KB; the rest is blank.
+- **Flash size:** reads stop at `0x8020000`, so 128 KB. An STM32F103CB-compatible part such as the GD32F103CB is **Inferred**; the marking on the chip has not been seen.
+- **Not in the backup:** the bootloader itself (`0x8000000` to `0x8002000`). Writing through alt 2 is not expected to touch it. Restoring the backup has **not been tested**.

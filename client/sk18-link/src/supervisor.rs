@@ -6,9 +6,8 @@
 //!
 //! At boot it joins the stored network; without one, or when it cannot join within [`Timing::join`], it is the setup
 //! network. Saving a network in the page stores it, leaves the setup network and joins; when that fails, the setup
-//! network comes back and the page says why. All changes run on one thread, in order. The adapter cannot scan and
-//! host an access point at the same time, so a scan drops the setup network for a few seconds; `sk18-wifi-mode`
-//! does that and brings the access point back.
+//! network comes back and the page says why. All changes run on one thread, in order. A scan leaves the setup network
+//! up, so the phone stays connected.
 
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
@@ -202,20 +201,23 @@ impl<S: System + Clone> Worker<S> {
     /// Starts the setup network. `reason` is what the page shows as the last error.
     fn go_setup(&self, reason: Option<String>) {
         let started = self.system.run(WIFI_MODE, &["ap"], None);
+        let up = started.is_ok();
         let error = match (started, reason) {
-            (Ok(_), reason) => reason,
+            (Ok(_), reason) => reason.map(|reason| format!("{reason}; the setup network is back")),
             (Err(e), Some(reason)) => Some(format!("{reason}; the setup network did not start: {e}")),
             (Err(e), None) => Some(format!("the setup network did not start: {e}")),
         };
         if let Some(error) = &error {
             self.wifi.events.push(format!("error: {error}"));
         }
-        self.wifi.events.push(format!("setup network {SETUP_SSID} at {SETUP_ADDRESS}"));
+        if up {
+            self.wifi.events.push(format!("setup network {SETUP_SSID} at {SETUP_ADDRESS}"));
+        }
         self.wifi.update(|s| {
             s.mode = Mode::Setup;
             s.ssid = None;
             s.ip = None;
-            s.wpa_state = "AP".into();
+            s.wpa_state = if up { "AP" } else { "DOWN" }.into();
             s.last_error = error;
         });
     }
@@ -234,7 +236,7 @@ impl<S: System + Clone> Worker<S> {
             return;
         }
         match self.wait_for_link() {
-            Some(ip) => {
+            Ok(ip) => {
                 self.wifi.events.push(format!("joined {ssid} at {ip}"));
                 self.wifi.update(|s| {
                     s.mode = Mode::Home;
@@ -242,28 +244,27 @@ impl<S: System + Clone> Worker<S> {
                     s.last_error = None;
                 });
             }
-            None => self.go_setup(Some(format!(
-                "could not join {ssid}: check the password and the signal; the setup network is back"
-            ))),
+            Err(why) => self.go_setup(Some(format!("could not join {ssid}: {why}"))),
         }
     }
 
-    /// The address, once the link is up and has one; `None` after [`Timing::join`].
-    fn wait_for_link(&self) -> Option<String> {
+    /// The address, once the link is up and has one; after [`Timing::join`], why there is none.
+    fn wait_for_link(&self) -> Result<String, String> {
         let start = Instant::now();
         loop {
-            let status = self
-                .system
-                .run("wpa_cli", &["-i", WLAN, "status"], None)
-                .map(|text| parse_status(&text))
-                .unwrap_or_default();
+            let answer = self.system.run("wpa_cli", &["-i", WLAN, "status"], None);
+            let status = answer.as_deref().map(parse_status).unwrap_or_default();
             let joined = status.wpa_state == "COMPLETED";
             self.wifi.update(|s| s.wpa_state = status.wpa_state.clone());
             if let (true, Some(ip)) = (joined, status.ip) {
-                return Some(ip);
+                return Ok(ip);
             }
             if start.elapsed() >= self.timing.join {
-                return None;
+                return Err(match answer {
+                    Err(e) => format!("the state of the link cannot be read ({e})"),
+                    Ok(_) if joined => "connected, but the network gave no address".into(),
+                    Ok(_) => "check the password and the signal".into(),
+                });
             }
             thread::sleep(self.timing.poll);
         }
@@ -349,6 +350,8 @@ mod tests {
         scan_output: String,
         adapter: bool,
         fail_mode_sta: bool,
+        fail_mode_ap: bool,
+        no_wpa_cli: bool,
     }
 
     impl Fake {
@@ -368,8 +371,10 @@ mod tests {
             match (program, args) {
                 ("wpa_passphrase", _) => Ok(format!("network={{\n\tpsk={}\n}}\n", "ab".repeat(32))),
                 (WIFI_MODE, ["sta"]) if self.fail_mode_sta => Err("boom".into()),
+                (WIFI_MODE, ["ap"]) if self.fail_mode_ap => Err("hostapd: not found".into()),
                 (WIFI_MODE, ["scan"]) => Ok(self.scan_output.clone()),
                 (WIFI_MODE, _) => Ok(String::new()),
+                ("wpa_cli", _) if self.no_wpa_cli => Err("wpa_cli: not found".into()),
                 ("wpa_cli", _) => Ok(self
                     .status
                     .lock()
@@ -447,6 +452,26 @@ mod tests {
     }
 
     #[test]
+    fn a_setup_network_that_does_not_start_is_not_reported_as_up() {
+        let dir = scratch("ap-fails");
+        let fake = Fake {
+            adapter: true,
+            fail_mode_ap: true,
+            ..Fake::default()
+        };
+        let (w, wifi) = worker(&fake, &dir, NOW);
+        w.boot();
+        let s = wifi.state.lock().unwrap().clone();
+        assert_eq!(s.wpa_state, "DOWN");
+        assert_eq!(
+            s.last_error.as_deref(),
+            Some("the setup network did not start: hostapd: not found")
+        );
+        let events = format!("{:?}", wifi.events.snapshot());
+        assert!(!events.contains(SETUP_ADDRESS), "{events}");
+    }
+
+    #[test]
     fn a_stored_network_that_joins_is_home_with_its_address() {
         let dir = scratch("joins");
         store(&dir, "Home");
@@ -481,6 +506,28 @@ mod tests {
         let sta = calls.iter().position(|c| c == &format!("{WIFI_MODE} sta")).unwrap();
         let ap = calls.iter().rposition(|c| c == &format!("{WIFI_MODE} ap")).unwrap();
         assert!(sta < ap, "the station is tried first, then the access point");
+    }
+
+    #[test]
+    fn a_failed_join_says_which_part_failed() {
+        for (no_wpa_cli, status, why) in [
+            (true, "", "the state of the link cannot be read (wpa_cli: not found)"),
+            (false, "wpa_state=COMPLETED\n", "connected, but the network gave no address"),
+            (false, "wpa_state=SCANNING\n", "check the password and the signal"),
+        ] {
+            let dir = scratch("why");
+            store(&dir, "Home");
+            let fake = Fake {
+                adapter: true,
+                no_wpa_cli,
+                ..Fake::default()
+            }
+            .with_status(&[status]);
+            let (w, wifi) = worker(&fake, &dir, NOW);
+            w.boot();
+            let error = wifi.state.lock().unwrap().last_error.clone().unwrap();
+            assert_eq!(error, format!("could not join Home: {why}; the setup network is back"));
+        }
     }
 
     #[test]

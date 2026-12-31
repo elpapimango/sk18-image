@@ -6,6 +6,15 @@ set -eu
 
 BOARD="${BR2_EXTERNAL_SK18_PATH}/board/waveshare/sk18"
 
+# Programs sk18-link and sk18-wifi-mode run. An output directory with an old configuration can lack them, and the
+# image then builds without complaint but cannot set up Wi-Fi (D-050).
+for program in hostapd dnsmasq iw wpa_supplicant wpa_cli wpa_passphrase; do
+	if [ ! -x "${TARGET_DIR}/usr/sbin/${program}" ] && [ ! -x "${TARGET_DIR}/usr/bin/${program}" ]; then
+		echo "post-build: ${program} is missing from the image" >&2
+		exit 1
+	fi
+done
+
 linux_image() {
 	if grep -Eq '^BR2_LINUX_KERNEL_UIMAGE=y$' "${BR2_CONFIG}"; then
 		echo "uImage"

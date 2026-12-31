@@ -3,8 +3,7 @@
 # (src/supervisor.rs); its errors come back to the web page.
 #   ap    the setup network: open, named by /etc/sk18/hostapd.conf, at 192.168.4.1 with DHCP and a catch-all DNS name
 #   sta   the home network: /etc/wpa_supplicant.conf through ifup (the same way the image has always done it)
-#   scan  the networks in range, printed as iw prints them; a setup network that is up is stopped for the scan and
-#         started again afterwards. The adapter cannot scan and host an access point at the same time.
+#   scan  the networks in range, printed as iw prints them; a setup network that is up stays up (D-050)
 IF=wlan0
 HOSTAPD_PID=/run/sk18-hostapd.pid
 DNSMASQ_PID=/run/sk18-dnsmasq.pid
@@ -35,14 +34,16 @@ start_ap() {
 	sed "s/^country_code=.*/country_code=${cc:-US}/" /etc/sk18/hostapd.conf > "$HOSTAPD_CONF"
 	ip link set "$IF" up || return 1
 	ip addr add 192.168.4.1/24 dev "$IF" || return 1
-	hostapd -B -P "$HOSTAPD_PID" "$HOSTAPD_CONF" || return 1
+	# hostapd reports its errors on stdout; sk18-link shows stderr, and reads the scan result from stdout.
+	hostapd -B -P "$HOSTAPD_PID" "$HOSTAPD_CONF" >&2 || return 1
 	dnsmasq --conf-file=/etc/sk18/dnsmasq.conf --pid-file="$DNSMASQ_PID" || return 1
 }
 
 case "$1" in
 ap)
 	stop_ap
-	start_ap
+	# Without this the exit status at the end hides a setup network that did not start.
+	start_ap || { stop_ap; exit 1; }
 	;;
 sta)
 	[ -s "$WPA_CONF" ] || { echo "no home network is saved" >&2; exit 1; }
@@ -53,20 +54,14 @@ sta)
 	/sbin/ifup "$IF" > /dev/null 2>&1 || true
 	;;
 scan)
-	was_ap=0
-	ap_running && was_ap=1
-	if [ "$was_ap" = 1 ]; then
-		stop_ap
-		release
-		iw dev "$IF" set type managed 2> /dev/null
-		ip link set "$IF" up
+	# ap-force scans while the access point keeps running (about a second off its channel). Stopping it instead
+	# sends the phone back to its own network, and it does not return by itself.
+	if ap_running; then
+		iw dev "$IF" scan ap-force
+	else
+		iw dev "$IF" scan
 	fi
-	iw dev "$IF" scan
-	rc=$?
-	if [ "$was_ap" = 1 ]; then
-		start_ap || rc=1
-	fi
-	exit $rc
+	exit $?
 	;;
 *)
 	echo "usage: $0 {ap|sta|scan}" >&2

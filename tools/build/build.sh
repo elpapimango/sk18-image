@@ -1,11 +1,12 @@
 #!/bin/bash
 # Builds the SK-18 SD card image (Buildroot, mainline U-Boot and Linux). Run it inside Linux (on Windows: in WSL).
 #
-#   tools/build/build.sh [--clean-kernel] [--clean-clients] [--out DIR] [--buildroot DIR]
+#   tools/build/build.sh [--clean-kernel] [--clean-clients] [--clean-wifi] [--out DIR] [--buildroot DIR]
 #                        [--dev-console --dev-root-hash-file FILE]
 #
 #   --clean-kernel    rebuild the kernel from scratch (after a change to a kernel patch or to linux.fragment)
 #   --clean-clients   rebuild sk18-keys, sk18-link and sk18-splash (after a change under client/)
+#   --clean-wifi      rebuild wpa_supplicant and hostapd (after a change to their options in the defconfig)
 #   --out DIR         Buildroot output directory (default ~/sk18-build, or ~/sk18-build-dev with --dev-console)
 #   --buildroot DIR   a Buildroot checkout (default ~/buildroot, at the commit in tools/build/BUILDROOT_COMMIT;
 #                     tools/build/fetch-buildroot.sh puts it there)
@@ -29,11 +30,12 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 		--clean-kernel) targets="$targets linux-dirclean" ;;
 		--clean-clients) targets="$targets sk18-keys-dirclean sk18-splash-dirclean sk18-link-dirclean" ;;
+		--clean-wifi) targets="$targets wpa_supplicant-dirclean hostapd-dirclean" ;;
 		--out) out=$2; shift ;;
 		--buildroot) buildroot=$2; shift ;;
 		--dev-console) dev_console=1 ;;
 		--dev-root-hash-file) dev_hash_file=$2; shift ;;
-		-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,21p' "$0"; exit 0 ;;
 		*) echo "unknown argument $1" >&2; exit 2 ;;
 	esac
 	shift
@@ -70,7 +72,12 @@ export SK18_IMAGE_VERSION SK18_IMAGE_COMMIT
 cd "$buildroot"
 pinned=$(tr -d '[:space:]' < "$here/BUILDROOT_COMMIT")
 [ "$(git rev-parse HEAD 2>/dev/null)" = "$pinned" ] || echo "warning: $buildroot is not at the pinned Buildroot commit $pinned (tools/build/fetch-buildroot.sh)" >&2
-[ -f "$out/.config" ] || make O="$out" waveshare_sk18_defconfig
+# Re-apply the defconfig when it is newer than the output's .config: otherwise a package added to the defconfig
+# (hostapd, dnsmasq) is silently missing from an output directory that was configured before.
+defconfig="$repo/br2-external/configs/waveshare_sk18_defconfig"
+if [ ! -f "$out/.config" ] || [ "$defconfig" -nt "$out/.config" ]; then
+	make O="$out" waveshare_sk18_defconfig
+fi
 rm -f "$out/build.status"
 {
 	# shellcheck disable=SC2086

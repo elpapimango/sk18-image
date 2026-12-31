@@ -2,7 +2,6 @@
   "name": "SK-18 key controller (syk_keyboards)",
   "vendorId": "0x4250",
   "productId": "0x426F",
-  "lighting": "none",
   "matrix": {
     "rows": 6,
     "cols": 3

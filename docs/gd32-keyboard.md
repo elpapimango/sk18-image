@@ -32,6 +32,7 @@ Top left is `k`, bottom right is `2`. These are the 18 characters of the factory
 - A fresh read of the keymap (`0x04`) returned zeros until a dynamic keymap reset (`0x06`) was sent. After the reset, reads return the factory keymap in the table below.
 - Matrix position to physical key: the firmware's row 0, column 0 is the **top-right** key as the device is held on the screen. A single test write (`0x05`, layer 0, row 0, column 0 = `0x2D`) made that key send `-` in Notepad. The reset then restored it.
 - So, as the device is held: user (row, column) = firmware (row = 5 - column, column = row). Top left is firmware row 5, column 0 (`k`); bottom right is firmware row 0, column 2 (`2`).
+- **Reboot finding (Confirmed 2026-12-30):** after the reset and a power cycle, the keymap reads all zeros again and the keys sent nothing to Notepad. Writing the factory keycodes back (`work/via-restore-factory.ps1`, 18 writes, all read back correctly) restored the keys: `khda30 / lieb41 / mjfc52` again. Whether the restored keymap survives a reboot has not been tested yet.
 - Scripts (read-only except where stated): `work/via-version.ps1`, `work/via-read-keymap.ps1`. Write test and reset: `work/via-test-write.ps1`, `work/via-reset.ps1`.
 
 ## HID interfaces (Confirmed from the report descriptors)

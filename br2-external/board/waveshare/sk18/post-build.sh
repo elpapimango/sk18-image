@@ -15,6 +15,10 @@ for program in hostapd dnsmasq iw wpa_supplicant wpa_cli wpa_passphrase; do
 	fi
 done
 
+# The wpa_supplicant package installs a sample configuration that joins any open network. The image has no Wi-Fi
+# network: the file is written by the setup page or by tools/flash/provision-wifi.sh.
+rm -f "${TARGET_DIR}/etc/wpa_supplicant.conf"
+
 linux_image() {
 	if grep -Eq '^BR2_LINUX_KERNEL_UIMAGE=y$' "${BR2_CONFIG}"; then
 		echo "uImage"

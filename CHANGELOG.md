@@ -6,6 +6,25 @@ A release is made by pushing the tag `v<version>`: the `Release` workflow builds
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
+### Added
+- **Wi-Fi setup without a computer.** A board with no saved network, or one that cannot join it within 45 s, starts its own open
+  network `sk18-wifi`. The page at `http://192.168.4.1` scans, takes the network and its password, and the board joins. The setup
+  network and the page have no password: anyone in range can use them while the board is in setup.
+- A web page on the home network at `http://sk18.local` with the Wi-Fi state and an event log. It has no login.
+- The build fails when a program the Wi-Fi code needs is missing from the image.
+
+### Changed
+- **Release images have no login:** no console on USB or the UART header, and root is locked. Development images
+  (`build.sh --dev-console`) keep it.
+- Buildroot 2026.11 and Linux 7.3.9.
+
+### Fixed
+- The image contained the sample `wpa_supplicant.conf` of the Buildroot package, which joins any open network. In 0.1.1 the board
+  started Wi-Fi with it when no network had been set, so it could join an open network nearby. The file is no longer in the image.
+- `wpa_cli` was missing from the image, so the state of the Wi-Fi link could not be read.
+
 ## [0.1.1] - 2026-11-12
 
 ### Fixed

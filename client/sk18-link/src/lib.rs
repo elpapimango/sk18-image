@@ -10,7 +10,11 @@ pub mod ha;
 pub mod hid;
 #[cfg(unix)]
 pub mod hw;
+pub mod log;
 pub mod protocol;
 #[cfg(unix)]
 pub mod serial;
 pub mod settings;
+pub mod supervisor;
+pub mod web;
+pub mod wifi;

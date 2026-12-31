@@ -17,6 +17,7 @@ usage: sk18-link [--port /dev/hidg0] [--keys /dev/ttyS0] [--fb /dev/fb0] [--back
 mod run {
     use std::fs::File;
     use std::io::{self, Read, Write};
+    use std::net::TcpListener;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
     use std::thread;
@@ -29,7 +30,10 @@ mod run {
     use sk18_link::hw::LinuxHardware;
     use sk18_link::protocol::{Frame, FrameDecoder};
     use sk18_link::serial::{data_waiting, open_raw, wait_readable};
+    use sk18_link::log::EventLog;
     use sk18_link::settings::{LinuxSystem, SystemSettings, HA_CONF, WPA_CONF};
+    use sk18_link::supervisor;
+    use sk18_link::web::{self, WebApp};
 
     pub struct Options {
         pub port: PathBuf,
@@ -142,7 +146,7 @@ mod run {
     }
 
     /// Reports every key press and release from the UART1 controller to the host (when there is one).
-    fn key_thread(keys: PathBuf, link: Link, notifier: Notifier, verbose: bool) {
+    fn key_thread(keys: PathBuf, link: Link, notifier: Notifier, verbose: bool, events: Arc<EventLog>) {
         loop {
             match sk18_keys::port::open_port(&keys) {
                 Ok(mut port) => {
@@ -154,6 +158,12 @@ mod run {
                         }
                         decoder.push(&buf[..n], |frame| {
                             if let KeyFrame::Key(k) = frame {
+                                events.push(format!(
+                                    "key ({}, {}) {}",
+                                    k.row,
+                                    k.col,
+                                    if k.pressed { "down" } else { "up" }
+                                ));
                                 if verbose {
                                     eprintln!(
                                         "sk18-link: key ({}, {}) {}",
@@ -188,10 +198,21 @@ mod run {
         )));
         let notifier = Notifier::spawn(ha);
         let link: Link = Arc::new(Mutex::new(None));
+        let events = Arc::new(EventLog::new());
+
+        // The Wi-Fi manager (setup network or home network) and the page that controls it, on port 80.
+        let wifi = supervisor::start(LinuxSystem, events.clone());
+        match TcpListener::bind("0.0.0.0:80") {
+            Ok(listener) => {
+                let app: Arc<dyn WebApp> = wifi;
+                thread::spawn(move || web::serve(listener, app));
+            }
+            Err(e) => eprintln!("sk18-link: the web page is not served: {e}"),
+        }
 
         {
-            let (keys, link, verbose) = (o.keys.clone(), link.clone(), o.verbose);
-            thread::spawn(move || key_thread(keys, link, notifier, verbose));
+            let (keys, link, verbose, events) = (o.keys.clone(), link.clone(), o.verbose, events.clone());
+            thread::spawn(move || key_thread(keys, link, notifier, verbose, events));
         }
 
         let mut waiting_reported = false;

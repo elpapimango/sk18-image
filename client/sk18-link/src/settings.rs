@@ -317,16 +317,27 @@ impl<S: System> SystemSettings<S> {
 
     fn set_wifi(&mut self, params: &Value) -> Result<Value, String> {
         let text = |name: &str| params.get(name).and_then(Value::as_str).unwrap_or_default();
-        let ssid = text("ssid");
+        let hidden = params.get("hidden").and_then(Value::as_bool).unwrap_or(false);
+        self.store_wifi(text("ssid"), text("passphrase"), text("country"), hidden)?;
+        self.apply_wifi();
+        Ok(self.get_settings())
+    }
+
+    /// The two-letter country of the stored network, if there is one.
+    pub fn stored_country(&self) -> Option<String> {
+        self.network().map(|n| n.country).filter(|c| !c.is_empty())
+    }
+
+    /// Stores the network: the key derived from the passphrase, or the stored key when the passphrase is empty and
+    /// the network is the stored one. Starts and restarts nothing (the caller decides how the link is brought up).
+    pub fn store_wifi(&self, ssid: &str, passphrase: &str, country: &str, hidden: bool) -> Result<(), String> {
         if ssid.is_empty() || ssid.len() > 32 {
             return Err("the network name must be 1 to 32 bytes".into());
         }
-        let country = text("country").to_ascii_uppercase();
+        let country = country.to_ascii_uppercase();
         if country.len() != 2 || !country.bytes().all(|b| b.is_ascii_uppercase()) {
             return Err("the country must be a two-letter code such as DE, GB or US".into());
         }
-        let hidden = params.get("hidden").and_then(Value::as_bool).unwrap_or(false);
-        let passphrase = text("passphrase");
         let psk = if passphrase.is_empty() {
             match self.network() {
                 Some(old) if old.ssid == ssid.as_bytes() => old.psk,
@@ -341,9 +352,7 @@ impl<S: System> SystemSettings<S> {
             country,
             hidden,
         };
-        Self::write_private(&self.wpa_conf, &network.render())?;
-        self.apply_wifi();
-        Ok(self.get_settings())
+        Self::write_private(&self.wpa_conf, &network.render())
     }
 
     /// Makes the running `wpa_supplicant` read the file, or starts the interface when nothing is running yet.

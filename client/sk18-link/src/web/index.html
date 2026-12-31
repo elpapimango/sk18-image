@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SK-18</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b22;
+    --line: #262d38;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+    --focus: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 16px; max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 4px 0 12px; font-weight: 600; }
+  h2 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button { flex: 1; }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; cursor: pointer; min-height: 44px; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #04130a; font-weight: 600; }
+  button[aria-selected="true"] { border-color: var(--focus); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input[type="text"], input[type="password"] { width: 100%; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; min-height: 44px; }
+  input:focus, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+    margin-bottom: 16px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > input { flex: 1; min-width: 0; }
+  .networks { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
+  .networks li { border-top: 1px solid var(--line); }
+  .networks li:first-child { border-top: 0; }
+  .networks button { width: 100%; border: 0; border-radius: 0; background: transparent; text-align: left;
+    display: flex; justify-content: space-between; gap: 12px; padding: 12px 4px; }
+  .networks button[aria-pressed="true"] { color: var(--accent); }
+  .bars { font-family: ui-monospace, Consolas, monospace; color: var(--muted); white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px;
+    border: 1px solid var(--line); }
+  .badge.ok { border-color: var(--accent); color: var(--accent); }
+  .badge.warn { border-color: var(--warn); color: var(--warn); }
+  .badge.bad { border-color: var(--bad); color: var(--bad); }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .msg { min-height: 1.4em; margin-top: 10px; }
+  .msg.bad { color: var(--bad); }
+  .msg.ok { color: var(--accent); }
+  pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    height: 360px; overflow: auto; margin: 0; font: 13px/1.5 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+  .hidden { display: none !important; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line);
+    border-top-color: var(--focus); border-radius: 50%; animation: spin 0.8s linear infinite;
+    vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+</style>
+</head>
+<body>
+  <h1>SK-18 <span class="muted small" id="device"></span></h1>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-wifi" aria-selected="true" aria-controls="view-wifi">Wi-Fi</button>
+    <button role="tab" id="tab-monitor" aria-selected="false" aria-controls="view-monitor">Monitor</button>
+  </div>
+
+  <section id="view-wifi" role="tabpanel" aria-labelledby="tab-wifi">
+    <div class="panel" id="setup-note">
+      <h2>Connect the device to your network</h2>
+      <p class="muted small" id="setup-text">Checking the device…</p>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+        <h2 style="margin: 0;">Networks</h2>
+        <button id="scan">Scan</button>
+      </div>
+      <p class="muted small" id="scan-note">Scanning briefly drops the setup network; your phone reconnects by itself.</p>
+      <ul class="networks" id="networks"><li class="muted small" style="padding: 12px 4px;">Press Scan to list the networks in range.</li></ul>
+    </div>
+
+    <form class="panel" id="save-form" autocomplete="off">
+      <h2>Password</h2>
+      <label class="small muted" for="ssid">Network name</label>
+      <input type="text" id="ssid" name="ssid" maxlength="32" required placeholder="pick a network above or type one" style="margin: 4px 0 12px;">
+      <label class="small muted" for="password">Password</label>
+      <div class="row" style="margin-top: 4px;">
+        <input type="password" id="password" name="password" minlength="8" maxlength="63" placeholder="at least 8 characters">
+        <button type="button" id="toggle-password" aria-label="Show password">Show</button>
+      </div>
+      <div class="row" style="margin-top: 16px; justify-content: flex-end;">
+        <button class="primary" type="submit" id="save">Save and connect</button>
+      </div>
+      <div class="msg" id="save-msg" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section id="view-monitor" role="tabpanel" aria-labelledby="tab-monitor" class="hidden">
+    <div class="panel">
+      <h2>Status</h2>
+      <dl class="kv">
+        <dt>Mode</dt><dd id="mode">…</dd>
+        <dt>Network</dt><dd id="net">…</dd>
+        <dt>Address</dt><dd id="ip">…</dd>
+        <dt>Link</dt><dd id="link">…</dd>
+        <dt>Last error</dt><dd id="error" class="muted">none</dd>
+      </dl>
+    </div>
+    <div class="panel">
+      <h2>Events</h2>
+      <pre class="log" id="log" aria-live="off"></pre>
+    </div>
+  </section>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let status = null;
+  let chosen = null;
+
+  function show(tab) {
+    const wifi = tab === "wifi";
+    $("tab-wifi").setAttribute("aria-selected", wifi);
+    $("tab-monitor").setAttribute("aria-selected", !wifi);
+    $("view-wifi").classList.toggle("hidden", !wifi);
+    $("view-monitor").classList.toggle("hidden", wifi);
+  }
+  $("tab-wifi").onclick = () => show("wifi");
+  $("tab-monitor").onclick = () => show("monitor");
+
+  function text(el, value) { el.textContent = value == null || value === "" ? "—" : String(value); }
+
+  function renderStatus(s) {
+    status = s;
+    const w = s.wifi || {};
+    const setup = w.mode === "setup";
+    text($("device"), s.device ? "· " + s.device : "");
+    text($("mode"), { setup: "Setup network", home: "Home network", joining: "Joining…", starting: "Starting" }[w.mode] || w.mode);
+    text($("net"), w.ssid || (setup ? s.setup_ssid : ""));
+    text($("ip"), w.ip || (setup ? s.setup_address : ""));
+    text($("link"), w.wpa_state);
+    text($("error"), w.last_error || "none");
+    $("error").classList.toggle("muted", !w.last_error);
+    $("error").style.color = w.last_error ? "var(--bad)" : "";
+    if (setup) {
+      $("setup-text").textContent =
+        "This device is in setup mode. Your phone is connected to the “" + s.setup_ssid +
+        "” network (no password). Pick your home network, type its password and press Save. " +
+        "The device then leaves the setup network and joins yours. Reconnect your phone to your home network, " +
+        "and open this page at the address the device gets there (“" + (s.mdns || "sk18.local") + "”).";
+    } else if (w.mode === "joining") {
+      $("setup-text").textContent = "Joining " + (w.ssid || "the network") + "…";
+    } else {
+      $("setup-text").textContent = "Connected to " + (w.ssid || "a network") +
+        (w.ip ? " at " + w.ip : "") + ". Change the network below if you need to.";
+    }
+    const log = $("log");
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+    log.textContent = (s.events || []).join("\n");
+    if (atBottom) log.scrollTop = log.scrollHeight;
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch("/api/status", { cache: "no-store" });
+      if (r.ok) renderStatus(await r.json());
+    } catch (e) { /* the device may be switching networks; keep trying */ }
+  }
+
+  function bars(dbm) {
+    const level = dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1;
+    return "▂▄▆█".slice(0, level) + "·".repeat(4 - level);
+  }
+
+  $("scan").onclick = async () => {
+    const btn = $("scan");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>Scanning';
+    const list = $("networks");
+    list.innerHTML = "";
+    try {
+      const r = await fetch("/api/scan", { cache: "no-store" });
+      const v = await r.json();
+      if (!r.ok || !v.ok) throw new Error(v.error || "scan failed");
+      if (!v.networks.length) {
+        list.innerHTML = '<li class="muted small" style="padding: 12px 4px;">No networks found. Try again.</li>';
+      }
+      for (const n of v.networks) {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.setAttribute("aria-pressed", chosen === n.ssid ? "true" : "false");
+        const name = document.createElement("span");
+        name.textContent = (n.secured ? "🔒 " : "") + n.ssid;
+        const meter = document.createElement("span");
+        meter.className = "bars";
+        meter.textContent = bars(n.signal_dbm) + " " + n.signal_dbm + " dBm";
+        b.append(name, meter);
+        b.onclick = () => {
+          chosen = n.ssid;
+          $("ssid").value = n.ssid;
+          for (const other of list.querySelectorAll("button")) other.setAttribute("aria-pressed", "false");
+          b.setAttribute("aria-pressed", "true");
+          $("password").focus();
+        };
+        li.append(b);
+        list.append(li);
+      }
+    } catch (e) {
+      list.innerHTML = '<li class="small" style="padding: 12px 4px; color: var(--bad);"></li>';
+      list.firstChild.textContent = "Scan failed: " + e.message + ". Try again.";
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Scan";
+    }
+  };
+
+  $("toggle-password").onclick = () => {
+    const field = $("password");
+    const show = field.type === "password";
+    field.type = show ? "text" : "password";
+    $("toggle-password").textContent = show ? "Hide" : "Show";
+    $("toggle-password").setAttribute("aria-label", show ? "Hide password" : "Show password");
+  };
+
+  $("save-form").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const msg = $("save-msg");
+    const ssid = $("ssid").value.trim();
+    const password = $("password").value;
+    msg.className = "msg";
+    if (!ssid) { msg.classList.add("bad"); msg.textContent = "Type or pick a network name."; return; }
+    if (password.length < 8 && !/^[0-9a-fA-F]{64}$/.test(password)) {
+      msg.classList.add("bad");
+      msg.textContent = "A Wi-Fi password has 8 to 63 characters.";
+      return;
+    }
+    $("save").disabled = true;
+    try {
+      const r = await fetch("/api/wifi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ssid, password }),
+      });
+      const v = await r.json().catch(() => ({}));
+      if (!r.ok || !v.ok) throw new Error(v.error || "the device refused");
+      msg.classList.add("ok");
+      msg.textContent = "Saved. The device is now joining " + ssid +
+        ". If it cannot, it comes back to the setup network and shows why here.";
+      $("password").value = "";
+    } catch (e) {
+      msg.classList.add("bad");
+      msg.textContent = e.message;
+    } finally {
+      $("save").disabled = false;
+    }
+  };
+
+  poll();
+  setInterval(poll, 2000);
+})();
+</script>
+</body>
+</html>

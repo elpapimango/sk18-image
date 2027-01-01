@@ -1,5 +1,7 @@
 # The GD32 key controller as a keyboard
 
+Lab notes, in the order things were found. To use or change the keys, start with [keyboard-guide.md](keyboard-guide.md).
+
 Status labels: **Confirmed** (seen on hardware), **Inferred**, **Unknown**. Times are Central unless marked UTC.
 
 ## What it is
@@ -34,7 +36,7 @@ Top left is `k`, bottom right is `2`. These are the 18 characters of the factory
 - So, as the device is held: user (row, column) = firmware (row = 5 - column, column = row). Top left is firmware row 5, column 0 (`k`); bottom right is firmware row 0, column 2 (`2`).
 - **Reboot finding (Confirmed 2026-12-30):** after the reset and a power cycle, the keymap reads all zeros again and the keys sent nothing to Notepad. Writing the factory keycodes back (`work/via-restore-factory.ps1`, 18 writes, all read back correctly) restored the keys: `khda30 / lieb41 / mjfc52` again. Whether the restored keymap survives a reboot has not been tested yet.
 - **Combinations are accepted after all (2026-12-31):** writing `0x0B05` or `0x7700` seemed to keep only the low byte. That was our script: PowerShell shifts a `[byte]` as a byte, so `0x0B -shl 8` is 0. The firmware stores both bytes. The high byte needs an `[int]` cast.
-- Scripts (read-only except where stated): `work/via-version.ps1`, `work/via-read-keymap.ps1`. Write test and reset: `work/via-test-write.ps1`, `work/via-reset.ps1`.
+- **Unanswered requests (2026-12-31):** 1 of 800 reads got no answer with the device kept open, 8 of 400 when it was opened anew each time; no wrong or late answers. `tools/gd32/keymap.py` shows and changes the keys and asks again when needed.
 
 ## HID interfaces (Confirmed from the report descriptors)
 
@@ -45,7 +47,7 @@ Top left is `k`, bottom right is `2`. These are the 18 characters of the factory
 | `hidraw4` | 2 | mouse, system control and consumer keys |
 | `hidraw5` | 3 | vendor, usage page `FF31` usage `74`: the usual QMK console |
 
-The `FF60`/`61` interface is what VIA-style tools use to read and change the keymap without reflashing. **Inferred** that this firmware runs VIA; not tested.
+The `FF60`/`61` interface is what VIA-style tools use to read and change the keymap without reflashing. It answers the VIA protocol (see above); the VIA app itself has not been tried.
 
 ## What we know about commands from the host
 
@@ -71,16 +73,11 @@ The `hidraw` numbers change when the device is replugged (on 2026-12-30 `hidraw5
 
 Expected: a `press` and a `release` for each key, in the order pressed.
 
-## Next steps
-
-- Find the keymap for each key and change it with the Raw HID interface (`hidraw3`), if the firmware answers the VIA protocol. Read-only first: the VIA "get protocol version" query.
-- Only after that: decide whether the T113 needs to send commands to the controller at all. Standalone key mapping, Home Assistant and OpenDeck need only the key events the T113 already reads over UART1.
-
 ## Firmware backup over USB (Confirmed 2026-12-31)
 
 - **Entering the bootloader:** hold the top-right key (firmware row 0, column 0) while plugging in the SK-18 (QMK bootmagic). VIA's bootloader jump (`0x0B`) is not supported: it answers `FF`. Bootmagic may reset the stored key settings.
 - **Bootloader:** `1eaf:0003`, "STM32duino bootloader v1.0", bcdDevice 2.01. It offers reading and writing: alt 2 is the flash from `0x8002000`, alt 1 from `0x8005000`, 1024 bytes per block. Alt 0 (RAM) is refused.
-- **Read:** `work/gd32-dfu-read.py` (read requests only) read `0x8002000` to `0x8020000`, 122880 bytes, twice with the same result; alt 1 matches the same range of alt 2. sha256 `d8fa4471509bc4d89401ee3d18f998c82dd68c7ffa10b7228290a276a708abe5`. The files are in `work/gd32-backup/` and on the DietPi in `~/gd32-backup/`, not in git.
+- **Read:** `tools/gd32/dfu-read.py` (read requests only) read `0x8002000` to `0x8020000`, 122880 bytes, twice with the same result; alt 1 matches the same range of alt 2. sha256 `d8fa4471509bc4d89401ee3d18f998c82dd68c7ffa10b7228290a276a708abe5`. The files are in `work/gd32-backup/` and on the DietPi in `~/gd32-backup/`, not in git.
 - **Content:** a Cortex-M vector table (stack `0x20000400`, reset `0x8002239`), the USB descriptor of `4250:426f` and the strings `SYK` / `syk_keyboards`. The firmware uses the first 38.7 KB; the rest is blank.
 - **Flash size:** reads stop at `0x8020000`, so 128 KB. An STM32F103CB-compatible part such as the GD32F103CB is **Inferred**; the marking on the chip has not been seen.
 - **Not in the backup:** the bootloader itself (`0x8000000` to `0x8002000`). Writing through alt 2 is not expected to touch it. Restoring the backup has **not been tested**.

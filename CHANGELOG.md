@@ -10,6 +10,7 @@ A release is made by pushing the tag `v<version>`: the `Release` workflow builds
 - **Keys can send a key combination** such as `ctrl+shift+win+b` to the computer, as the SK-18's own USB keyboard. Set with the new
   deck protocol method `setKeyCombos`, over USB only. The bindings are stored on the card and written to the key controller at
   every start, because the controller forgets them when it loses power.
+- **A guide to the SK-18 as a keyboard** (`docs/keyboard-guide.md`) and a tool that shows and changes what the keys send (`tools/gd32/keymap.py`).
 
 ## [0.2.0] - 2026-12-31
 

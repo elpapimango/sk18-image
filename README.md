@@ -20,6 +20,9 @@ they talk to.
 3. Put the card into the SK-18, plug it into a USB port. The boot animation plays, then the board shows up as a USB device
    (`1d6b:0104`, "SK-18 Deck": a HID function for the deck protocol and a serial console).
 
+The 18 keys are also an ordinary USB keyboard, with no software needed: [docs/keyboard-guide.md](docs/keyboard-guide.md) explains how it works
+and how to change what a key sends.
+
 Wi-Fi and Home Assistant are set from the controldeck web UI (device page, *Settings* tab) over the USB link, not on the card.
 
 ## Build
@@ -46,7 +49,8 @@ runs the `Release` workflow, which builds the image from that commit and publish
 | `client/` | The programs on the board (Cargo workspace): `sk18-keys` (key decoder), `sk18-link` (deck protocol), `sk18-splash` (boot animation) |
 | `tools/build/` | `build.sh`, `release.sh` |
 | `tools/flash/` | Guarded flasher for the maintainer's card reader on the DietPi (`flash-sdcard.sh`), `provision-wifi.sh` |
-| `docs/` | Decision log (D-001 onwards), hardware status, protocol notes |
+| `tools/gd32/` | Key controller: show and change the keys (`keymap.py`), read its firmware (`dfu-read.py`) |
+| `docs/` | Keyboard guide, decision log (D-001 onwards), hardware status, protocol notes |
 
 No proprietary binaries, credentials or large images are kept in git. The stock firmware image and the vendor package the
 project started from stay outside the repository (`image/`, git-ignored).

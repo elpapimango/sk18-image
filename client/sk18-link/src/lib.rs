@@ -10,6 +10,7 @@ pub mod ha;
 pub mod hid;
 #[cfg(unix)]
 pub mod hw;
+pub mod keymap;
 pub mod log;
 pub mod protocol;
 #[cfg(unix)]

@@ -47,7 +47,7 @@ fn the_chunk_size_does_not_matter() {
 #[test]
 fn all_eighteen_keys_with_their_codes() {
     // Row-major from the firmware's view: (row, col) -> HID usage, from docs/uart1-key-protocol.md.
-    let expected: HashMap<(u8, u8), u8> = [
+    let expected: HashMap<(u8, u8), u16> = [
         ((0, 0), 0x27),
         ((0, 1), 0x1e),
         ((0, 2), 0x1f),

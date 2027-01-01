@@ -28,10 +28,11 @@ mod run {
     use sk18_link::ha::{Notifier, SharedHa};
     use sk18_link::hid::HidPort;
     use sk18_link::hw::LinuxHardware;
+    use sk18_link::keymap::Keymap;
     use sk18_link::log::EventLog;
     use sk18_link::protocol::{Frame, FrameDecoder};
     use sk18_link::serial::{data_waiting, open_raw, wait_readable};
-    use sk18_link::settings::{LinuxSystem, SystemSettings, HA_CONF, WPA_CONF};
+    use sk18_link::settings::{LinuxSystem, SystemSettings, COMBOS_CONF, HA_CONF, WPA_CONF};
     use sk18_link::supervisor;
     use sk18_link::web::{self, WebApp};
 
@@ -146,10 +147,21 @@ mod run {
     }
 
     /// Reports every key press and release from the UART1 controller to the host (when there is one).
-    fn key_thread(keys: PathBuf, link: Link, notifier: Notifier, verbose: bool, events: Arc<EventLog>) {
+    fn key_thread(
+        keys: PathBuf,
+        link: Link,
+        notifier: Notifier,
+        verbose: bool,
+        events: Arc<EventLog>,
+        keymap: Keymap,
+    ) {
         loop {
             match sk18_keys::port::open_port(&keys) {
                 Ok(mut port) => {
+                    match port.try_clone() {
+                        Ok(writer) => keymap.attach(Box::new(writer)),
+                        Err(e) => eprintln!("sk18-link: no commands to the key controller: {e}"),
+                    }
                     let mut decoder = KeyDecoder::new();
                     let mut buf = [0u8; 128];
                     while let Ok(n) = port.read(&mut buf) {
@@ -157,6 +169,9 @@ mod run {
                             break;
                         }
                         decoder.push(&buf[..n], |frame| {
+                            if let KeyFrame::Unknown(payload) = &frame {
+                                keymap.answer(payload);
+                            }
                             if let KeyFrame::Key(k) = frame {
                                 events.push(format!(
                                     "key ({}, {}) {}",
@@ -180,6 +195,7 @@ mod run {
                             }
                         });
                     }
+                    keymap.detach();
                 }
                 Err(e) => eprintln!("sk18-link: key port {}: {e}", keys.display()),
             }
@@ -190,15 +206,13 @@ mod run {
     pub fn main(o: Options) -> Result<(), String> {
         let hw = LinuxHardware::open(&o.fb, &o.backlight, o.verbose)?;
         let ha = SharedHa::default();
-        let mut device = Device::new(hw).with_settings(Box::new(SystemSettings::new(
-            LinuxSystem,
-            WPA_CONF,
-            HA_CONF,
-            ha.clone(),
-        )));
+        let events = Arc::new(EventLog::new());
+        let keymap = Keymap::new(events.clone());
+        let settings = SystemSettings::new(LinuxSystem, WPA_CONF, HA_CONF, ha.clone())
+            .with_key_combos(COMBOS_CONF, keymap.clone());
+        let mut device = Device::new(hw).with_settings(Box::new(settings));
         let notifier = Notifier::spawn(ha);
         let link: Link = Arc::new(Mutex::new(None));
-        let events = Arc::new(EventLog::new());
 
         // The Wi-Fi manager (setup network or home network) and the page that controls it, on port 80.
         let wifi = supervisor::start(LinuxSystem, events.clone());
@@ -212,7 +226,7 @@ mod run {
 
         {
             let (keys, link, verbose, events) = (o.keys.clone(), link.clone(), o.verbose, events.clone());
-            thread::spawn(move || key_thread(keys, link, notifier, verbose, events));
+            thread::spawn(move || key_thread(keys, link, notifier, verbose, events, keymap));
         }
 
         let mut waiting_reported = false;

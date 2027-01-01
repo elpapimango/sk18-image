@@ -9,7 +9,7 @@
 //!    host's cue to send the next image. It is sent even if the image could not be shown, so a bad frame never
 //!    stalls the host.
 //!  - key presses are sent as `keyStateChanged` events.
-//!  - `getSettings`, `setWifi`, `clearWifi`, `setHomeAssistant` and `testHomeAssistant` are the device's own settings
+//!  - `getSettings`, `setWifi`, `clearWifi`, `setHomeAssistant`, `testHomeAssistant` and `setKeyCombos` are the device's own settings
 //!    (see [`crate::settings`]); without a settings backend they get the same polite error as the stock methods.
 //!  - the stock methods this firmware does not implement (audio, typing, file management) get a polite error.
 
@@ -248,12 +248,13 @@ impl<H: Hardware> Device<H> {
 }
 
 /// The methods of the settings backend (open firmware only).
-const SETTINGS_METHODS: [&str; 5] = [
+const SETTINGS_METHODS: [&str; 6] = [
     "getSettings",
     "setWifi",
     "clearWifi",
     "setHomeAssistant",
     "testHomeAssistant",
+    "setKeyCombos",
 ];
 
 /// What the stock firmware says when a picture cannot be decoded.
@@ -580,7 +581,7 @@ mod tests {
         assert!(v["errorString"]
             .as_str()
             .unwrap()
-            .ends_with("[clearWifi, getFilesBySuffix, getInfo, getSettings, playAudio, setBacklight, setHomeAssistant, setVolume, setWifi, stopAudio, testHomeAssistant]"));
+            .ends_with("[clearWifi, getFilesBySuffix, getInfo, getSettings, playAudio, setBacklight, setHomeAssistant, setKeyCombos, setVolume, setWifi, stopAudio, testHomeAssistant]"));
     }
 
     #[test]

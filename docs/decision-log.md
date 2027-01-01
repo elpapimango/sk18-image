@@ -416,3 +416,16 @@ Each entry: observed, inferred, changed, why, reproduce, test, roll back.
 - **After a reboot:** the board joined the stored network by itself, 10 s after sk18-link started, without the setup network. **Confirmed (user):** `http://sk18.local` opens on the iPhone.
 - **Sample configuration removed:** Buildroot's wpa_supplicant package installs an `/etc/wpa_supplicant.conf` with `key_mgmt=NONE` and no SSID, which means any open network. The Wi-Fi manager ignores it, but in 0.1.1 `sk18-wlan-up` ran `ifup` with it (from the code; not observed). `post-build.sh` removes it.
 - **Release 0.2.0 on the board (local build, sha256 `2a1fb796…`, PARTUUID `3f54812d-…`):** it joined the stored network 10 s after sk18-link started, the page answers, keys arrive in sk18-link and switch profiles in controldeck, the host sees firmware `open-0.2.0`, and the USB serial port gives no login prompt. The setup network was not tested on the release image; the code is the same as in the dev image where it was.
+
+## D-051 — Keys that send a key combination (2026-12-31)
+
+- **Problem (user):** a deck key should send LShift+LCtrl+LWin+B (graphics driver reset) to the computer.
+- **Found:** the firmware backup shows that the key controller takes keymap commands from the T113 over UART1 and keeps its keymap in RAM only (`docs/gd32-keyboard.md`). Earlier tests that said combinations are refused were misread by our script.
+- **Chosen:** `sk18-link` stores bindings in `/etc/sk18-key-combos.json` and writes them into the controller's keymap (reset `0x06`, then `0x05` per key) whenever it opens the key port and when they change. It then reads each one back (`0x04`) and puts the answer in the event log. Without bindings it sends nothing.
+- **Why the keymap and not the press/release command (`0x17`):** the key would also type its factory letter.
+- **Decoder:** the controller's key events carry the 16-bit keycode. The decoder dropped events with a non-zero high byte, so a key with a combination would have disappeared from the deck; it now reads both bytes.
+- **Security:** `setKeyCombos` exists on the USB deck link only. The web page has no login, and nobody on the Wi-Fi should decide what is typed on the computer.
+- **Never sent:** type `0x19` restarts the controller into its bootloader.
+- **Result (dev image `c89ecfe7…`, PARTUUID `cc2dda92-…`):** the controller answered the read-back with the combination. On the DietPi the top-left key sent LCtrl, LShift, LWin and B down and up together and no letter; `l` and `h` were unchanged; the presses still reached sk18-link. After a power cycle the binding was written again within a second of sk18-link starting. **Confirmed (user):** on the Windows PC the key restarts the graphics driver.
+- **Limit:** the combination goes to the computer the SK-18 is plugged into. On the DietPi it does nothing for the PC.
+- **Open:** the binding was set by editing the file on the dev console; `setKeyCombos` itself is covered by tests only. controldeck has no screen for it yet.

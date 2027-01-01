@@ -27,20 +27,19 @@ DTS: `&uart1` with `uart1_pg6_pins` and `uart1_pg8_rts_cts_pins` (the pin groups
 
 ```
 offset  0   1   2   3   4   5   6   7   8   9   10  11  12
-        AA  55  CS  06  F9  16  S   R   C   00  K   F5  5F
+        AA  55  CS  06  F9  16  S   R   C   H   K   F5  5F
 ```
 
 | Field | Meaning |
 |---|---|
 | `AA 55` | start of frame |
-| `CS` | checksum: the 8-bit sum of bytes 5..10 (type, S, R, C, 0, K). Holds for all frames |
+| `CS` | checksum: the 8-bit sum of bytes 5..10 (type, S, R, C, H, K). Holds for all frames |
 | `06 F9` | payload length (6) and its bitwise complement |
 | `16` | message type: key state. The only type seen |
 | `S` | 1 = pressed, 0 = released |
 | `R` | key row, 0..5 |
 | `C` | key column, 0..2 |
-| `00` | always 0 |
-| `K` | key code, one fixed value per key (table below); they are USB HID keyboard usage codes |
+| `H K` | the 16-bit QMK keycode the key sends over USB. With the factory keymap `H` is 0 and `K` is one fixed USB HID keyboard usage per key (table below); a key set to a combination has the modifiers in `H` (from the firmware code, `gd32-keyboard.md`) |
 | `F5 5F` | end of frame |
 
 The grid is 3 columns x 6 rows = 18 keys, the same numbering as the firmware's serial protocol over USB (`keyStateChanged`, `docs/stock-serial-protocol.md`).

@@ -123,13 +123,18 @@ which is how a host tells the two firmwares apart.
 
 | Method | Parameters | Result |
 |---|---|---|
-| `getSettings` | none | `{"wifi": {...}, "home_assistant": {...}}` |
+| `getSettings` | none | `{"wifi": {...}, "home_assistant": {...}, "key_combos": [...]}` |
 | `setWifi` | `ssid`, `passphrase` (optional for the same network), `country`, `hidden` | like `getSettings` |
 | `clearWifi` | none | like `getSettings` |
 | `setHomeAssistant` | `enabled`, `url`, `event`, `token` (optional), `clear_token` | like `getSettings` |
+| `setKeyCombos` | `combos`: a list of `{"row", "col", "keys"}` that replaces the stored one; `[]` clears it | like `getSettings` |
 | `testHomeAssistant` | `url`, `token` (both optional; the stored values fill in) | `{"message": "API running. (12 ms)"}` or an error text |
 
 `wifi`: `{"configured", "ssid", "country", "hidden", "state"}` and, once connected, `"ip"` and `"signal_dbm"`; `state` is `connected`, `getting-address`,
 `connecting`, `disconnected`, `not-running`, `no-adapter` or `not-configured`. `home_assistant`: `{"enabled", "url", "event", "token_set"}`. The Wi-Fi key
 and the token are never reported. `testHomeAssistant` blocks the link for up to about 8 seconds (connection and read timeouts of 4 s each), so a host
 should allow 10 s for the answer.
+
+`key_combos`: rows 1 to 3 and columns 1 to 6 as the viewer counts them; `keys` is any of `ctrl`, `shift`, `alt`, `win` (left-hand ones) and one
+key, joined with `+` (`ctrl+shift+win+b`, `alt+f4`, `f13`). The key then sends that over USB instead of its factory letter; the deck event is
+reported as before. Clearing or changing the list puts all other keys back to the factory keymap.

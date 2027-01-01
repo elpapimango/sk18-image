@@ -7,6 +7,9 @@
 //!   same network is kept. `clearWifi` removes the network.
 //! - `setHomeAssistant { enabled, url, event, token? }` stores the access to Home Assistant; without a token the stored
 //!   one is kept. `testHomeAssistant { url?, token? }` tries it and answers with a sentence.
+//! - `setKeyCombos { combos: [{ row, col, keys }] }` makes keys send a combination such as `ctrl+shift+win+b` to the
+//!   computer over USB (see [`crate::keymap`]). Only the USB link can set this, never the web page: the page has no
+//!   login, and this decides what is typed on the computer.
 //!
 //! The commands the module runs (`wpa_passphrase`, `wpa_cli`, `ifup`) go through [`System`], so everything is tested
 //! without a board.
@@ -19,6 +22,7 @@ use serde_json::{json, Value};
 
 pub use crate::ha::SharedHa;
 use crate::ha::{self, HaConfig};
+use crate::keymap::{self, Keymap};
 
 /// The Wi-Fi interface of the board.
 pub const WLAN: &str = "wlan0";
@@ -26,6 +30,8 @@ pub const WLAN: &str = "wlan0";
 pub const WPA_CONF: &str = "/etc/wpa_supplicant.conf";
 /// Where the Home Assistant access is stored.
 pub const HA_CONF: &str = "/etc/sk18-home-assistant.json";
+/// Where the key combinations are stored.
+pub const COMBOS_CONF: &str = "/etc/sk18-key-combos.json";
 
 /// Settings the protocol logic can ask for. `None` means "not a settings method".
 pub trait Settings {
@@ -205,6 +211,7 @@ pub struct SystemSettings<S> {
     wpa_conf: PathBuf,
     ha_conf: PathBuf,
     ha: SharedHa,
+    combos: Option<(PathBuf, Keymap)>,
 }
 
 impl<S: System> SystemSettings<S> {
@@ -215,9 +222,34 @@ impl<S: System> SystemSettings<S> {
             wpa_conf: wpa_conf.into(),
             ha_conf: ha_conf.into(),
             ha,
+            combos: None,
         };
         *this.ha.write().expect("ha lock") = this.load_ha();
         this
+    }
+
+    /// Keeps the key combinations in `path` and loads the saved ones into `keymap` (which the key reader shares).
+    pub fn with_key_combos(mut self, path: impl Into<PathBuf>, keymap: Keymap) -> Self {
+        let path = path.into();
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            match serde_json::from_str(&text)
+                .map_err(|e| e.to_string())
+                .and_then(|v| keymap::from_json(&v))
+            {
+                Ok(bindings) => keymap.set(bindings),
+                Err(e) => eprintln!("sk18-link: {}: {e}", path.display()),
+            }
+        }
+        self.combos = Some((path, keymap));
+        self
+    }
+
+    fn set_key_combos(&mut self, params: &Value) -> Result<Value, String> {
+        let (path, keymap) = self.combos.as_ref().ok_or("key combinations are not available")?;
+        let bindings = keymap::from_json(params.get("combos").unwrap_or(&Value::Null))?;
+        Self::write_private(path, &keymap::to_json(&bindings).to_string())?;
+        keymap.set(bindings);
+        Ok(self.get_settings())
     }
 
     fn load_ha(&self) -> HaConfig {
@@ -291,10 +323,14 @@ impl<S: System> SystemSettings<S> {
 
     fn get_settings(&self) -> Value {
         let network = self.network();
-        json!({
+        let mut settings = json!({
             "wifi": self.wifi_state(&network),
             "home_assistant": self.ha.read().expect("ha lock").to_public(),
-        })
+        });
+        if let Some((_, keymap)) = &self.combos {
+            settings["key_combos"] = keymap::to_json(&keymap.bindings());
+        }
+        settings
     }
 
     /// The 256-bit key for `passphrase` on network `ssid`.
@@ -458,6 +494,7 @@ impl<S: System> Settings for SystemSettings<S> {
             "clearWifi" => self.clear_wifi(),
             "setHomeAssistant" => self.set_home_assistant(params),
             "testHomeAssistant" => self.test_home_assistant(params),
+            "setKeyCombos" => self.set_key_combos(params),
             _ => return None,
         })
     }
@@ -744,6 +781,31 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(shared.read().unwrap().token, "");
+    }
+
+    #[test]
+    fn key_combinations_are_saved_checked_and_read_back() {
+        let (system, dir) = (up(), scratch());
+        let keymap = || Keymap::new(std::sync::Arc::new(crate::log::EventLog::new()));
+        let path = dir.join("combos.json");
+        let mut s = settings(&system, &dir).with_key_combos(&path, keymap());
+        let combos = json!([{ "row": 1, "col": 1, "keys": "ctrl+shift+win+b" }]);
+        let got = s
+            .call("setKeyCombos", &json!({ "combos": combos }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(got["key_combos"], combos);
+        // bad input changes nothing
+        for bad in [
+            json!({}),
+            json!({ "combos": [{ "row": 9, "col": 1, "keys": "a" }] }),
+        ] {
+            assert!(s.call("setKeyCombos", &bad).unwrap().is_err());
+        }
+        // a restart reads it back
+        let mut again = settings(&system, &dir).with_key_combos(&path, keymap());
+        let got = again.call("getSettings", &Value::Null).unwrap().unwrap();
+        assert_eq!(got["key_combos"], combos);
     }
 
     #[test]

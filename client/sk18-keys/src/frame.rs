@@ -3,12 +3,13 @@
 //! A frame is 13 bytes:
 //!
 //! ```text
-//! AA 55 | CS | 06 F9 | 16 S R C 00 K | F5 5F
+//! AA 55 | CS | 06 F9 | 16 S R C H K | F5 5F
 //! ```
 //!
-//! `CS` is the 8-bit sum of the six payload bytes (`16 S R C 00 K`), `06 F9` are the payload length and its
+//! `CS` is the 8-bit sum of the six payload bytes (`16 S R C H K`), `06 F9` are the payload length and its
 //! bitwise complement, `S` is 1 for pressed and 0 for released, `R` is the row (0..=5), `C` the column
-//! (0..=2) and `K` a key code (a USB HID keyboard usage). The decoder resynchronises on the header after
+//! (0..=2) and `H K` the 16-bit QMK keycode the key sends over USB (`H` is 0 for a plain key, whose `K` is a USB
+//! HID keyboard usage, and holds the modifiers of a combination). The decoder resynchronises on the header after
 //! any damaged byte and counts what it dropped; it never panics on arbitrary input.
 
 /// Rows of the key grid as the firmware numbers them (portrait orientation).
@@ -33,8 +34,8 @@ pub struct KeyEvent {
     pub col: u8,
     /// True when the key went down, false when it was released.
     pub pressed: bool,
-    /// Key code reported by the controller (a USB HID keyboard usage).
-    pub code: u8,
+    /// QMK keycode the key sends (for a plain key, a USB HID keyboard usage).
+    pub code: u16,
 }
 
 /// A valid frame (length, complement, trailer and checksum are right).
@@ -138,13 +139,13 @@ fn parse(data: &[u8]) -> Option<Frame> {
     if checksum != sum {
         return None;
     }
-    let [kind, state, row, col, zero, code] = payload;
-    if kind == TYPE_KEY && state <= 1 && row < ROWS && col < COLS && zero == 0 {
+    let [kind, state, row, col, high, low] = payload;
+    if kind == TYPE_KEY && state <= 1 && row < ROWS && col < COLS {
         Some(Frame::Key(KeyEvent {
             row,
             col,
             pressed: state == 1,
-            code,
+            code: u16::from_be_bytes([high, low]),
         }))
     } else {
         Some(Frame::Unknown(payload))
@@ -154,14 +155,12 @@ fn parse(data: &[u8]) -> Option<Frame> {
 /// Builds the frame the controller would send for a key event. Used by the tests and by tools that
 /// replay events; the controller's own frames are what the decoder is checked against.
 pub fn encode(event: KeyEvent) -> [u8; FRAME_LEN] {
-    let payload = [
-        TYPE_KEY,
-        u8::from(event.pressed),
-        event.row,
-        event.col,
-        0,
-        event.code,
-    ];
+    let [high, low] = event.code.to_be_bytes();
+    frame([TYPE_KEY, u8::from(event.pressed), event.row, event.col, high, low])
+}
+
+/// Wraps six payload bytes in a frame; the controller uses the same layout in both directions.
+pub(crate) fn frame(payload: [u8; 6]) -> [u8; FRAME_LEN] {
     let sum = payload.iter().fold(0u8, |a, &b| a.wrapping_add(b));
     let mut f = [0u8; FRAME_LEN];
     f[..2].copy_from_slice(&HEADER);
@@ -186,7 +185,7 @@ mod tests {
         (out, d.stats())
     }
 
-    fn key(row: u8, col: u8, pressed: bool, code: u8) -> KeyEvent {
+    fn key(row: u8, col: u8, pressed: bool, code: u16) -> KeyEvent {
         KeyEvent {
             row,
             col,
@@ -231,12 +230,19 @@ mod tests {
     }
 
     #[test]
+    fn a_key_that_sends_a_combination_is_still_a_key_event() {
+        let f = encode(key(5, 0, true, 0x0b05));
+        assert_eq!(f[9..11], [0x0b, 0x05]);
+        assert_eq!(decode_all(&[&f]).0, vec![Frame::Key(key(5, 0, true, 0x0b05))]);
+    }
+
+    #[test]
     fn byte_by_byte_gives_the_same_result() {
         let mut stream = Vec::new();
         for r in 0..ROWS {
             for c in 0..COLS {
-                stream.extend_from_slice(&encode(key(r, c, true, r * 3 + c)));
-                stream.extend_from_slice(&encode(key(r, c, false, r * 3 + c)));
+                stream.extend_from_slice(&encode(key(r, c, true, u16::from(r * 3 + c))));
+                stream.extend_from_slice(&encode(key(r, c, false, u16::from(r * 3 + c))));
             }
         }
         let whole = decode_all(&[&stream]);
